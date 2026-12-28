@@ -1,24 +1,27 @@
 import java.util.Scanner;
 import java.util.ArrayList;
-import java.io.BufferedWriter;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 public class Main {
 
     // 商品一覧
     static final ArrayList<MenuItem> menuItems = new ArrayList<>();
 
-    // 商品別販売数量
-    static final ArrayList<Integer> salesQuantities = new ArrayList<>();
+    // 注文履歴
+    static final ArrayList<Order> orderHistory = new ArrayList<>();
 
-    // 累計売上
-    static int totalSales = 0;
-    static int totalGrossProfit = 0;
+    // 売上管理サービス
+    static final SalesService salesService =
+            new SalesService(orderHistory);
+
+    // 在庫管理サービス
+    static final InventoryService inventoryService =
+            new InventoryService(menuItems);
+
+    // CSV出力サービス
+    static final CsvExporter csvExporter =
+            new CsvExporter(menuItems, salesService);
 
     static final Scanner scanner = new Scanner(System.in);
 
@@ -38,6 +41,7 @@ public class Main {
             System.out.println("2. 注文受付");
             System.out.println("3. 在庫確認");
             System.out.println("4. 売上確認");
+            System.out.println("5. 注文履歴");
             System.out.println("0. 営業終了");
 
             int choice = readInt("操作を選択してください：");
@@ -51,6 +55,8 @@ public class Main {
                 case 3 -> showStock();
 
                 case 4 -> showSales();
+
+                case 5 -> showOrderHistory();
 
                 case 0 -> {
 
@@ -82,9 +88,6 @@ public class Main {
         menuItems.add(new MenuItem("枝豆", 350, 70, 25, "皿"));
         menuItems.add(new MenuItem("刺身盛り", 980, 392, 15, "皿"));
 
-        for (int i = 0; i < menuItems.size(); i++) {
-            salesQuantities.add(0);
-        }
     }
 
     // 整数入力
@@ -169,24 +172,21 @@ public class Main {
             return;
         }
 
-        // MenuItemクラスの販売処理を呼び出す
-        if (!item.sell(quantity)) {
+        // 在庫チェック・販売処理
+        if (!inventoryService.sellItem(index, quantity)) {
             System.out.println("在庫が不足しています。");
             return;
         }
 
-        // 売上計算
-        int orderSales = item.getSellingPrice() * quantity;
-        int orderGrossProfit = item.getGrossProfit() * quantity;
+// 注文インスタンスを生成
+        Order order = new Order(item, quantity);
 
-        // 累計更新
-        totalSales += orderSales;
-        totalGrossProfit += orderGrossProfit;
+// 注文履歴に追加
+        orderHistory.add(order);
 
-        salesQuantities.set(
-                index,
-                salesQuantities.get(index) + quantity
-        );
+// 売上計算
+        int orderSales = order.getTotalPrice();
+        int orderGrossProfit = order.getTotalProfit();
 
         // 注文結果
         System.out.println();
@@ -205,22 +205,37 @@ public class Main {
         );
     }
 
-    // 在庫確認
-    static void showStock() {
+        // 在庫確認
+        static void showStock() {
 
-        System.out.println();
-        System.out.println("【在庫一覧】");
+            System.out.println();
+            System.out.println("【在庫一覧】");
 
-        for (MenuItem item : menuItems) {
+            for (MenuItem item : inventoryService.getAllItems()) {
+
+                System.out.println(
+                        item.getName() + "："
+                                + item.getStock()
+                                + item.getUnit()
+                                + "（" + item.getStockStatus() + "）"
+                );
+            }
+
+            System.out.println();
+            System.out.println("【在庫アラート】");
 
             System.out.println(
-                    item.getName() + "："
-                            + item.getStock()
-                            + item.getUnit()
-                            + "（" + item.getStockStatus() + "）"
+                    "在庫わずか："
+                            + inventoryService.getLowStockItems().size()
+                            + "商品"
+            );
+
+            System.out.println(
+                    "売り切れ："
+                            + inventoryService.getSoldOutItems().size()
+                            + "商品"
             );
         }
-    }
 
     // 売上確認
     static void showSales() {
@@ -228,11 +243,11 @@ public class Main {
         System.out.println();
         System.out.println("【商品別売上】");
 
-        for (int i = 0; i < menuItems.size(); i++) {
+        for (MenuItem item : menuItems) {
 
-            MenuItem item = menuItems.get(i);
+            int quantity =
+                    salesService.calculateSalesQuantity(item.getName());
 
-            int quantity = salesQuantities.get(i);
             int sales = item.getSellingPrice() * quantity;
 
             System.out.println(
@@ -242,76 +257,101 @@ public class Main {
             );
         }
 
-        int totalCost = totalSales - totalGrossProfit;
-
         System.out.println();
         System.out.println("【本日の営業結果】");
-        System.out.println("売上合計：" + totalSales + "円");
-        System.out.println("原価合計：" + totalCost + "円");
-        System.out.println("粗利益合計：" + totalGrossProfit + "円");
 
-        if (totalSales > 0) {
+        System.out.println(
+                "注文件数："
+                        + salesService.getOrderCount() + "件"
+        );
 
-            double costRate =
-                    (double) totalCost / totalSales * 100;
+        System.out.println(
+                "売上合計："
+                        + salesService.calculateTotalSales() + "円"
+        );
 
-            double grossProfitMargin =
-                    (double) totalGrossProfit / totalSales * 100;
+        System.out.println(
+                "原価合計："
+                        + salesService.calculateTotalCost() + "円"
+        );
 
-            System.out.printf("原価率：%.1f%%%n", costRate);
-            System.out.printf("粗利益率：%.1f%%%n", grossProfitMargin);
+        System.out.println(
+                "粗利益合計："
+                        + salesService.calculateTotalGrossProfit() + "円"
+        );
+
+        if (salesService.calculateTotalSales() > 0) {
+
+            System.out.printf(
+                    "原価率：%.1f%%%n",
+                    salesService.calculateCostRate()
+            );
+
+            System.out.printf(
+                    "粗利益率：%.1f%%%n",
+                    salesService.calculateGrossProfitMargin()
+            );
         }
     }
 
-    // CSV保存
-    static boolean saveSalesToCSV() {
+        // CSV保存
+        static boolean saveSalesToCSV() {
 
-        String dateTime = LocalDateTime.now().format(
-                DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
-        );
+            try {
 
-        Path filePath = Path.of("sales_" + dateTime + ".csv");
+                Path filePath = csvExporter.exportSales();
 
-        try (BufferedWriter writer = Files.newBufferedWriter(
-                filePath, StandardOpenOption.CREATE_NEW)) {
+                System.out.println("売上データを保存しました。");
+                System.out.println("保存先：" + filePath);
 
-            writer.write("商品名,販売単価,原価,販売数量,売上,粗利益,残り在庫");
-            writer.newLine();
+                return true;
 
-            for (int i = 0; i < menuItems.size(); i++) {
+            } catch (IOException e) {
 
-                MenuItem item = menuItems.get(i);
+                System.out.println("CSV保存エラー：" + e.getMessage());
 
-                int quantity = salesQuantities.get(i);
-
-                int sales =
-                        item.getSellingPrice() * quantity;
-
-                int profit =
-                        item.getGrossProfit() * quantity;
-
-                writer.write(
-                        item.getName() + ","
-                                + item.getSellingPrice() + ","
-                                + item.getCost() + ","
-                                + quantity + ","
-                                + sales + ","
-                                + profit + ","
-                                + item.getStock()
-                );
-
-                writer.newLine();
+                return false;
             }
+        }
+    // 注文履歴の表示
+    static void showOrderHistory() {
 
-        } catch (IOException e) {
+        System.out.println();
+        System.out.println("【注文履歴】");
 
-            System.out.println("CSV保存エラー：" + e.getMessage());
-            return false;
+        if (orderHistory.isEmpty()) {
+            System.out.println("注文履歴はありません。");
+            return;
         }
 
-        System.out.println("売上データを保存しました。");
-        System.out.println("保存先：" + filePath.toAbsolutePath());
+        for (Order order : orderHistory) {
 
-        return true;
+            System.out.println("--------------------------");
+
+            System.out.println(
+                    "注文日時：" + order.getFormattedTime()
+            );
+
+            System.out.println(
+                    "商品名：" + order.getItemName()
+            );
+
+            System.out.println(
+                    "注文数量："
+                            + order.getQuantity()
+                            + order.getUnit()
+            );
+
+            System.out.println(
+                    "注文金額：" + order.getTotalPrice() + "円"
+            );
+
+            System.out.println(
+                    "粗利益：" + order.getTotalProfit() + "円"
+            );
+        }
+
+        System.out.println("--------------------------");
+        System.out.println("注文件数：" + orderHistory.size() + "件");
     }
 }
