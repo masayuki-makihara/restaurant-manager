@@ -1,4 +1,5 @@
 import java.util.Scanner;
+import java.util.ArrayList;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,37 +10,21 @@ import java.time.format.DateTimeFormatter;
 
 public class Main {
 
-    // 商品情報
-    static String[] menuNames = {
-            "焼き鳥", "唐揚げ", "生ビール", "枝豆", "刺身盛り"
-    };
-
-    static int[] sellingPrices = {
-            180, 500, 550, 350, 980
-    };
-
-    static int[] costs = {
-            54, 150, 165, 70, 392
-    };
-
-    static int[] stocks = {
-            30, 20, 40, 25, 15
-    };
-
-    static String[] units = {
-            "本", "皿", "杯", "皿", "皿"
-    };
+    // 商品一覧
+    static final ArrayList<MenuItem> menuItems = new ArrayList<>();
 
     // 商品別販売数量
-    static int[] salesQuantities = new int[menuNames.length];
+    static final ArrayList<Integer> salesQuantities = new ArrayList<>();
 
-    // 累計売上・粗利益
+    // 累計売上
     static int totalSales = 0;
     static int totalGrossProfit = 0;
 
-    static Scanner scanner = new Scanner(System.in);
+    static final Scanner scanner = new Scanner(System.in);
 
     public static void main(String[] args) {
+
+        initializeMenu();
 
         System.out.println("Restaurant Managerへようこそ！");
 
@@ -47,7 +32,7 @@ public class Main {
 
             System.out.println();
             System.out.println("==============================");
-            System.out.println("     Restaurant Manager");
+            System.out.println("   Restaurant Manager v0.2");
             System.out.println("==============================");
             System.out.println("1. メニュー一覧");
             System.out.println("2. 注文受付");
@@ -72,14 +57,13 @@ public class Main {
                     showSales();
 
                     if (!saveSalesToCSV()) {
-                        System.out.println("保存できなかったため、メニューに戻ります。");
+                        System.out.println("保存に失敗しました。");
                         continue;
                     }
 
                     System.out.println("本日の営業を終了します。");
 
                     scanner.close();
-
                     return;
                 }
 
@@ -89,7 +73,21 @@ public class Main {
         }
     }
 
-    // 整数入力・入力チェック
+    // 商品情報の初期化
+    static void initializeMenu() {
+
+        menuItems.add(new MenuItem("焼き鳥", 180, 54, 30, "本"));
+        menuItems.add(new MenuItem("唐揚げ", 500, 150, 20, "皿"));
+        menuItems.add(new MenuItem("生ビール", 550, 165, 40, "杯"));
+        menuItems.add(new MenuItem("枝豆", 350, 70, 25, "皿"));
+        menuItems.add(new MenuItem("刺身盛り", 980, 392, 15, "皿"));
+
+        for (int i = 0; i < menuItems.size(); i++) {
+            salesQuantities.add(0);
+        }
+    }
+
+    // 整数入力
     static int readInt(String message) {
 
         while (true) {
@@ -101,7 +99,6 @@ public class Main {
             }
 
             if (!scanner.hasNext()) {
-                System.out.println("入力を終了します。");
                 return 0;
             }
 
@@ -116,12 +113,14 @@ public class Main {
         System.out.println();
         System.out.println("【メニュー一覧】");
 
-        for (int i = 0; i < menuNames.length; i++) {
+        for (int i = 0; i < menuItems.size(); i++) {
+
+            MenuItem item = menuItems.get(i);
 
             System.out.println(
                     (i + 1) + ". "
-                            + menuNames[i] + " "
-                            + sellingPrices[i] + "円"
+                            + item.getName() + " "
+                            + item.getSellingPrice() + "円"
             );
         }
     }
@@ -138,22 +137,24 @@ public class Main {
             return;
         }
 
-        if (menuNumber < 1 || menuNumber > menuNames.length) {
+        if (menuNumber < 1 || menuNumber > menuItems.size()) {
             System.out.println("商品番号が正しくありません。");
             return;
         }
 
         int index = menuNumber - 1;
 
-        if (stocks[index] == 0) {
+        MenuItem item = menuItems.get(index);
+
+        if (item.getStock() == 0) {
             System.out.println("売り切れです。");
             return;
         }
 
         System.out.println(
                 "現在の在庫："
-                        + stocks[index]
-                        + units[index]
+                        + item.getStock()
+                        + item.getUnit()
         );
 
         int quantity =
@@ -164,42 +165,44 @@ public class Main {
         }
 
         if (quantity < 0) {
-            System.out.println("1以上の整数を入力してください。");
+            System.out.println("正の整数を入力してください。");
             return;
         }
 
-        if (quantity > stocks[index]) {
+        // MenuItemクラスの販売処理を呼び出す
+        if (!item.sell(quantity)) {
             System.out.println("在庫が不足しています。");
             return;
         }
 
-        // 注文金額・粗利益計算
-        int orderSales = sellingPrices[index] * quantity;
+        // 売上計算
+        int orderSales = item.getSellingPrice() * quantity;
+        int orderGrossProfit = item.getGrossProfit() * quantity;
 
-        int orderGrossProfit =
-                (sellingPrices[index] - costs[index]) * quantity;
-
-        // 在庫・売上更新
-        stocks[index] -= quantity;
-        salesQuantities[index] += quantity;
-
+        // 累計更新
         totalSales += orderSales;
         totalGrossProfit += orderGrossProfit;
+
+        salesQuantities.set(
+                index,
+                salesQuantities.get(index) + quantity
+        );
 
         // 注文結果
         System.out.println();
         System.out.println("【注文完了】");
-        System.out.println("商品名：" + menuNames[index]);
-        System.out.println("注文数量：" + quantity + units[index]);
+        System.out.println("商品名：" + item.getName());
+        System.out.println("注文数量：" + quantity + item.getUnit());
         System.out.println("注文金額：" + orderSales + "円");
         System.out.println("粗利益：" + orderGrossProfit + "円");
-        System.out.println("残り在庫：" + stocks[index] + units[index]);
 
-        if (stocks[index] == 0) {
-            System.out.println("在庫状況：売り切れ");
-        } else if (stocks[index] <= 5) {
-            System.out.println("在庫状況：在庫わずか");
-        }
+        System.out.println(
+                "残り在庫：" + item.getStock() + item.getUnit()
+        );
+
+        System.out.println(
+                "在庫状況：" + item.getStockStatus()
+        );
     }
 
     // 在庫確認
@@ -208,24 +211,13 @@ public class Main {
         System.out.println();
         System.out.println("【在庫一覧】");
 
-        for (int i = 0; i < menuNames.length; i++) {
-
-            String status;
-
-            if (stocks[i] == 0) {
-                status = "売り切れ";
-
-            } else if (stocks[i] <= 5) {
-                status = "在庫わずか";
-
-            } else {
-                status = "販売可能";
-            }
+        for (MenuItem item : menuItems) {
 
             System.out.println(
-                    menuNames[i] + "："
-                            + stocks[i] + units[i]
-                            + "（" + status + "）"
+                    item.getName() + "："
+                            + item.getStock()
+                            + item.getUnit()
+                            + "（" + item.getStockStatus() + "）"
             );
         }
     }
@@ -236,13 +228,16 @@ public class Main {
         System.out.println();
         System.out.println("【商品別売上】");
 
-        for (int i = 0; i < menuNames.length; i++) {
+        for (int i = 0; i < menuItems.size(); i++) {
 
-            int sales = sellingPrices[i] * salesQuantities[i];
+            MenuItem item = menuItems.get(i);
+
+            int quantity = salesQuantities.get(i);
+            int sales = item.getSellingPrice() * quantity;
 
             System.out.println(
-                    menuNames[i] + "："
-                            + salesQuantities[i] + units[i]
+                    item.getName() + "："
+                            + quantity + item.getUnit()
                             + " / " + sales + "円"
             );
         }
@@ -267,47 +262,42 @@ public class Main {
             System.out.printf("粗利益率：%.1f%%%n", grossProfitMargin);
         }
     }
-    // 売上データをCSVファイルに保存
+
+    // CSV保存
     static boolean saveSalesToCSV() {
 
-        // 現在日時を取得
-        LocalDateTime now = LocalDateTime.now();
+        String dateTime = LocalDateTime.now().format(
+                DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
+        );
 
-        DateTimeFormatter formatter =
-                DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+        Path filePath = Path.of("sales_" + dateTime + ".csv");
 
-        String dateTime = now.format(formatter);
-
-        // ファイル名を作成
-        String fileName = "sales_" + dateTime + ".csv";
-
-        Path filePath = Path.of(fileName);
-
-        // ファイルへの書き込み
         try (BufferedWriter writer = Files.newBufferedWriter(
                 filePath, StandardOpenOption.CREATE_NEW)) {
 
-            // ヘッダー
             writer.write("商品名,販売単価,原価,販売数量,売上,粗利益,残り在庫");
             writer.newLine();
 
-            // 商品ごとの売上情報
-            for (int i = 0; i < menuNames.length; i++) {
+            for (int i = 0; i < menuItems.size(); i++) {
+
+                MenuItem item = menuItems.get(i);
+
+                int quantity = salesQuantities.get(i);
 
                 int sales =
-                        sellingPrices[i] * salesQuantities[i];
+                        item.getSellingPrice() * quantity;
 
                 int profit =
-                        (sellingPrices[i] - costs[i]) * salesQuantities[i];
+                        item.getGrossProfit() * quantity;
 
                 writer.write(
-                        menuNames[i] + ","
-                                + sellingPrices[i] + ","
-                                + costs[i] + ","
-                                + salesQuantities[i] + ","
+                        item.getName() + ","
+                                + item.getSellingPrice() + ","
+                                + item.getCost() + ","
+                                + quantity + ","
                                 + sales + ","
                                 + profit + ","
-                                + stocks[i]
+                                + item.getStock()
                 );
 
                 writer.newLine();
@@ -315,12 +305,10 @@ public class Main {
 
         } catch (IOException e) {
 
-            System.out.println("CSVファイルの保存に失敗しました。");
-            System.out.println(e.getMessage());
+            System.out.println("CSV保存エラー：" + e.getMessage());
             return false;
         }
 
-        System.out.println();
         System.out.println("売上データを保存しました。");
         System.out.println("保存先：" + filePath.toAbsolutePath());
 
