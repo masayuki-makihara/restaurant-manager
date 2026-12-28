@@ -41,3 +41,4 @@ out/
 
 # Java
 *.class
+sales_*.csv
