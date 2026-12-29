@@ -10,10 +10,12 @@
 	</parent>
 	<groupId>com.makihara</groupId>
 	<artifactId>restaurant-manager</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
-	<name/>
-	<description/>
-	<url/>
+	<version>0.3.0</version>
+	<name>Restaurant Manager</name>
+	<description>
+		Restaurant order, inventory and sales management system
+	</description>
+	<url>https://github.com/masayuki-makihara/restaurant-manager</url>
 	<licenses>
 		<license/>
 	</licenses>
@@ -53,6 +55,12 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+
+				<configuration>
+					<mainClass>
+						com.makihara.restaurantmanager.RestaurantManagerApplication
+					</mainClass>
+				</configuration>
 			</plugin>
 		</plugins>
 	</build>
