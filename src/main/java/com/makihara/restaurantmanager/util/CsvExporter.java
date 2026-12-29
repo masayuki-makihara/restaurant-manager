@@ -1,3 +1,7 @@
+package com.makihara.restaurantmanager.util;
+
+import com.makihara.restaurantmanager.model.MenuItem;
+import com.makihara.restaurantmanager.service.SalesService;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;

@@ -42,3 +42,6 @@ out/
 # Java
 *.class
 sales_*.csv
+
+# Maven
+target/

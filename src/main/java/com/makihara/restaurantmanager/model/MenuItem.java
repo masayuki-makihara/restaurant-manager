@@ -1,3 +1,5 @@
+package com.makihara.restaurantmanager.model;
+
 public class MenuItem {
 
     // フィールド（商品情報）
