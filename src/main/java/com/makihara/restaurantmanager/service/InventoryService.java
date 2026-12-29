@@ -1,3 +1,6 @@
+package com.makihara.restaurantmanager.service;
+
+import com.makihara.restaurantmanager.model.MenuItem;
 import java.util.List;
 
 public class InventoryService {

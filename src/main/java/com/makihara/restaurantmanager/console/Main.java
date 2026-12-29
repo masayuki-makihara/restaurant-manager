@@ -1,3 +1,10 @@
+package com.makihara.restaurantmanager.console;
+
+import com.makihara.restaurantmanager.model.MenuItem;
+import com.makihara.restaurantmanager.model.Order;
+import com.makihara.restaurantmanager.service.InventoryService;
+import com.makihara.restaurantmanager.service.SalesService;
+import com.makihara.restaurantmanager.util.CsvExporter;
 import java.util.Scanner;
 import java.util.ArrayList;
 import java.io.IOException;
